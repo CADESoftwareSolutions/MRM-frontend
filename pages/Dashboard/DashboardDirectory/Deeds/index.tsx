@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import DashboardLayout from "../../../../components/DashboardComponents/DashboardLayout";
 import { List } from "../../../../components/FormComponents/List";
-import Form from "../../../../components/FormComponents/Form";
+import Form, { FormHandle } from "../../../../components/FormComponents/Form";
 import { DeleteConfirmModal } from "../../../../components/modals/DeleteConfirmModal";
-import { LeaseAttachmentsTab } from "../../../../components/FormComponents/LeaseAttachmentsTab";
+import { RecordDocumentsTab } from "../../../../components/FormComponents/RecordDocumentsTab";
+import { useOpenRecordFromQuery } from "@/hooks/useOpenRecordFromQuery";
 import { CrossReferencesTab } from "../../../../components/FormComponents/CrossReferencesTab";
 import { TractPickerField, TractPickerFieldHandle, TractLinkEntry } from "../../../../components/FormComponents/TractPickerField";
 import { LinkedTractNumbers } from "../../../../components/FormComponents/LinkedTractNumbers";
@@ -15,13 +16,15 @@ import {
   EMPTY_ACQUISITION_LINK,
   toAcquisitionLinkValue,
 } from "../../../../components/FormComponents/AcquisitionPickerField";
+import { RecordationEntry, hasRecordationDraftContent } from "../../../../components/FormComponents/MultiRecordationField";
+import { DeedRecordationField } from "../../../../components/FormComponents/DeedRecordationField";
 import {
-  MultiRecordationField,
-  RecordationEntry,
-  DraftRecordation,
-  hasRecordationDraftContent,
-  buildCommittedRecordation,
-} from "../../../../components/FormComponents/MultiRecordationField";
+  ConveyancePartiesField,
+  ConveyancePartyRow,
+  hasNamedParty,
+  withBlankRoles,
+} from "../../../../components/FormComponents/ConveyancePartiesField";
+import { LegalDescriptionsSummary } from "../../../../components/FormComponents/LegalDescriptionsSummary";
 import deedsConfig from "@/config/deedsConfig";
 import { useDeeds } from "@/hooks/useDeeds";
 import { useLocationFieldOptions } from "@/hooks/useStateCountyReference";
@@ -34,49 +37,48 @@ const Deeds = () => {
   const [userProfile] = useAtom(userProfileAtom);
   const [, setPageHeader] = useAtom(pageHeaderAtom);
   const [tracts, setTractsState] = useState<TractLinkEntry[]>([]);
-  const [recordation, setRecordationState] = useState<RecordationEntry[]>([]);
+  const [recordation, setRecordation] = useState<RecordationEntry[]>([]);
+  const [parties, setParties] = useState<ConveyancePartyRow[]>(() => withBlankRoles([]));
   const [acquisitionLink, setAcquisitionLink] = useState<AcquisitionLinkValue>(EMPTY_ACQUISITION_LINK);
   const { stateCountyReference, dynamicOptions } = useLocationFieldOptions();
 
-  // Mirror state into refs too: onSave below needs tracts/recordation's truly-current value
-  // right after an awaited step (the embedded Legal Description's own save), and a plain closure
-  // over state would still see the pre-await value there — React hasn't re-rendered yet to hand
-  // it a fresh one by the time the await resolves.
+  // Mirror tracts into a ref too: onSave below needs its truly-current value right after an
+  // awaited step (the embedded Legal Description's own save), and a plain closure over state
+  // would still see the pre-await value there — React hasn't re-rendered yet by then.
   const tractsRef = useRef(tracts);
   const setTracts = (next: TractLinkEntry[]) => {
     tractsRef.current = next;
     setTractsState(next);
   };
-  const recordationRef = useRef(recordation);
-  const setRecordation = (next: RecordationEntry[]) => {
-    recordationRef.current = next;
-    setRecordationState(next);
-  };
 
-  // The Recordation tab's "New Recordation" draft (whenever it's open), mirrored up live via
-  // onDraftChange — lets onSave below auto-commit it (as if "Add Recordation" were clicked) if
-  // the user filled some of it in but saved the Deed itself without clicking that button.
-  const pendingRecordationDraftRef = useRef<DraftRecordation | null>(null);
-  // Bumped right after an auto-commit to force MultiRecordationField to remount (its own `key`
-  // below) — the draft card is local state inside that component with no imperative reset, so
-  // without this it would keep showing the just-committed values as if they were still pending.
-  const [recordationDraftKey, setRecordationDraftKey] = useState(0);
-
-  // Basic Information's own live State/County (not just the last-saved value) — tracked via
-  // Form's watchFields/onFieldsChange. State/County is set once here and nowhere else: Legal
-  // Descriptions and Recordation both just display this read-only (never their own independently
-  // editable copy), so a change here, even before the Deed itself is saved, is reflected there
-  // immediately instead of only after the next save+reload.
+  // Deed Details' own live State/County (not just the last-saved value) — tracked via Form's
+  // watchFields/onFieldsChange. Legal Descriptions show it read-only rather than keeping their
+  // own copy, so a change here is reflected there before the Deed itself is saved.
   const [liveLocation, setLiveLocation] = useState<{ stateCode?: string; countyName?: string }>({});
 
+  const formRef = useRef<FormHandle>(null);
   // Imperative handle onto the Legal Descriptions tab's "New Legal Description" card (whenever
-  // it's open) — lets onSave below check/commit it the same way, before the Deed's own save proceeds.
+  // it's open) — lets onSave below check/commit it the same way, before the Deed's own save
+  // proceeds. Deed Details' summary also uses it to open a card there.
   const tractPickerRef = useRef<TractPickerFieldHandle>(null);
-  // Surfaced at the OUTER form level when that card (or an open "edit" one) fails validation —
-  // its own error summary lives inside a `hidden` TabsContent whenever the user isn't on the
-  // Legal Descriptions tab, so without this, clicking Save while on another tab would silently
-  // do nothing with no visible explanation at all.
-  const [legalDescriptionBlockError, setLegalDescriptionBlockError] = useState<string | null>(null);
+  // Surfaced at the OUTER form level when a legal description card fails validation, or no
+  // Grantor/Grantee is picked. The card's own error summary lives inside a `hidden` TabsContent
+  // whenever the user isn't on the Legal Descriptions tab, so without this, clicking Save while
+  // on another tab would silently do nothing.
+  const [blockError, setBlockError] = useState<string | null>(null);
+  // Form doesn't validate custom fields, so Parties shows its own missing-role errors once Save
+  // has been clicked.
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+
+  const resetFormState = (item: Record<string, any> | null) => {
+    setTracts(item?._tracts || []);
+    setRecordation(item?._recordation || []);
+    setParties(withBlankRoles(item?._parties || []));
+    setAcquisitionLink(toAcquisitionLinkValue(item?._acquisitionLinks?.[0]));
+    setLiveLocation(item ? { stateCode: item.stateCode, countyName: item.countyName } : {});
+    setBlockError(null);
+    setSubmitAttempted(false);
+  };
 
   const {
     view,
@@ -120,27 +122,32 @@ const Deeds = () => {
   }, [filteredData.length]);
 
   const handleAdd = () => {
-    setTracts([]);
-    setRecordation([]);
-    setAcquisitionLink(EMPTY_ACQUISITION_LINK);
-    pendingRecordationDraftRef.current = null;
-    setLiveLocation({});
-    setLegalDescriptionBlockError(null);
+    resetFormState(null);
     _handleAdd();
   };
 
   const handleEdit = (item: any) => {
-    setTracts(item._tracts || []);
-    setRecordation(item._recordation || []);
-    setAcquisitionLink(toAcquisitionLinkValue(item._acquisitionLinks?.[0]));
-    pendingRecordationDraftRef.current = null;
-    setLiveLocation({ stateCode: item.stateCode, countyName: item.countyName });
-    setLegalDescriptionBlockError(null);
+    resetFormState(item);
     _handleEdit(item);
   };
 
+  // Switching tabs leaves the window scrolled to wherever Deed Details was. Starting from the top
+  // gives the Legal Descriptions card's own scroll-into-view somewhere sensible to go from, and is
+  // where the add card already is when the deed has no legal descriptions yet.
+  const openLegalTab = (then: (picker: TractPickerFieldHandle) => void) => {
+    formRef.current?.setActiveTab("legal");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (tractPickerRef.current) then(tractPickerRef.current);
+  };
+
+  useOpenRecordFromQuery(filteredData, loading, handleEdit);
+
   const onSave = async (formData: any) => {
-    setLegalDescriptionBlockError(null);
+    setBlockError(null);
+    if (!hasNamedParty(parties, "grantor") || !hasNamedParty(parties, "grantee")) {
+      setBlockError("Pick at least one Grantor and one Grantee on the Deed Details tab.");
+      return;
+    }
     // If the Legal Descriptions tab's add card is open with anything typed into it,
     // commit it first (same flow its own Save button runs) and wait for that to fully settle
     // before saving the Deed, so an in-progress legal description never gets silently dropped.
@@ -152,31 +159,20 @@ const Deeds = () => {
       // be the one currently active. Either way, don't save the Deed yet.
       if (outcome === "duplicate-pending") return;
       if (outcome === "error") {
-        setLegalDescriptionBlockError(
+        setBlockError(
           "A Legal Description has an error that needs to be fixed before this Deed can be saved — check the Legal Descriptions tab.",
         );
         return;
       }
     }
 
-    // Same idea for Recordation's open draft, but simpler — it's local data, not a
-    // separate mutation, so "committing" it just means including it in this save's payload.
-    let finalRecordation = recordationRef.current;
-    const pendingDraft = pendingRecordationDraftRef.current;
-    if (pendingDraft && hasRecordationDraftContent(pendingDraft)) {
-      finalRecordation = [
-        ...recordationRef.current,
-        buildCommittedRecordation(pendingDraft, liveLocation.stateCode || "", liveLocation.countyName || ""),
-      ];
-      setRecordation(finalRecordation);
-      // Clear immediately (synchronously, not just via the remount below) so a double-click or
-      // a retry after a failed save can't read this same pending draft again and append a
-      // second duplicate entry before React has even re-rendered.
-      pendingRecordationDraftRef.current = null;
-      setRecordationDraftKey((k) => k + 1);
-    }
+    // A recordation's State/County is always the deed's own, so it's stamped on here. The first
+    // recordation's inputs are always on screen, so a blank one is just left out.
+    const finalRecordation = recordation
+      .filter(hasRecordationDraftContent)
+      .map((entry) => ({ ...entry, state: formData.stateCode || "", county: formData.countyName || "" }));
 
-    await handleSave(formData, finalRecordation, tractsRef.current, acquisitionLink);
+    await handleSave(formData, finalRecordation, tractsRef.current, parties, acquisitionLink);
   };
 
   return (
@@ -220,14 +216,16 @@ const Deeds = () => {
 
           {(view === "add" || view === "edit") && (
             <Form
+              ref={formRef}
               config={deedsConfig}
               initialData={selectedItem}
               onSave={onSave}
+              onSubmitAttempt={() => setSubmitAttempted(true)}
               onCancel={handleCancel}
               mode={view}
-              saveError={legalDescriptionBlockError || saveError}
+              saveError={blockError || saveError}
               onClearSaveError={() => {
-                setLegalDescriptionBlockError(null);
+                setBlockError(null);
                 clearSaveError();
               }}
               dynamicOptions={dynamicOptions}
@@ -259,23 +257,23 @@ const Deeds = () => {
                     entityId={selectedItem?.id ? Number(selectedItem.id) : null}
                     defaultState={liveLocation.stateCode}
                     defaultCounty={liveLocation.countyName}
+                    locationTabLabel="Deed Details"
                   />
                 ),
-                recordation: (
-                  <MultiRecordationField
-                    key={recordationDraftKey}
-                    value={recordation}
-                    onChange={setRecordation}
-                    stateCountyReference={stateCountyReference}
-                    defaultState={liveLocation.stateCode}
-                    defaultCounty={liveLocation.countyName}
-                    onDraftChange={(draft) => {
-                      pendingRecordationDraftRef.current = draft;
-                    }}
+                legalSummary: (
+                  <LegalDescriptionsSummary
+                    entries={tracts}
+                    availableTracts={availableTracts}
+                    onAdd={() => openLegalTab((picker) => picker.openAdd())}
+                    onEdit={(tractId) => openLegalTab((picker) => picker.editTract(tractId))}
                   />
                 ),
+                parties: (
+                  <ConveyancePartiesField value={parties} onChange={setParties} showMissing={submitAttempted} />
+                ),
+                recordation: <DeedRecordationField value={recordation} onChange={setRecordation} />,
                 attachments: (
-                  <LeaseAttachmentsTab
+                  <RecordDocumentsTab
                     entityType="title_document"
                     entityId={selectedItem?.id ? Number(selectedItem.id) : null}
                   />

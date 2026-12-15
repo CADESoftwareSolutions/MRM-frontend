@@ -48,6 +48,19 @@ export const ATTACH_FILE_MUTATION = `
   }
 `;
 
+// Only the variables sent are changed; send null to clear one.
+export const UPDATE_FILE_ATTACHMENT_MUTATION = `
+  mutation UpdateFileAttachment($attachmentId: Int!, $label: String, $documentKind: String) {
+    updateFileAttachment(attachmentId: $attachmentId, label: $label, documentKind: $documentKind) {
+      fileAttachment {
+        id
+        label
+        documentKind
+      }
+    }
+  }
+`;
+
 export const DETACH_FILE_MUTATION = `
   mutation DetachFile($attachmentId: Int!) {
     detachFile(attachmentId: $attachmentId) {

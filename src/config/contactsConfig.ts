@@ -327,6 +327,7 @@ export const contactsConfig: ModuleConfig = {
     { id: "vendor", label: "A/P Vendor Info" },
     { id: "contacts", label: "Internal Contacts", noOuterSave: true },
     { id: "netting", label: "Netting", noOuterSave: true },
+    { id: "documents", label: "Documents", noOuterSave: true },
   ],
   listFields: [
     "name",
@@ -534,5 +535,15 @@ export const contactsConfig: ModuleConfig = {
         graphqlKey: "vendorInfo.duplicateInvoiceValidation",
       },
     ),
+
+    // ========== DOCUMENTS TAB ==========
+    {
+      id: "attachments",
+      label: "Attachments",
+      type: "custom" as const,
+      tab: "documents",
+      section: "default",
+      gridColumn: "span 2" as const,
+    },
   ],
 };

@@ -57,7 +57,7 @@ export const VoidCheckModal = ({ checkLabel, onConfirm, onCancel }: VoidCheckMod
         <div>
           <Label htmlFor={REASON_ID} className="text-white font-semibold flex items-center gap-1 mb-1 text-sm">
             Reason
-            <span className="text-red-500 text-sm font-bold">*</span>
+            <span className="required-mark">*</span>
           </Label>
           <Textarea
             id={REASON_ID}

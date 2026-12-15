@@ -8,6 +8,7 @@ export const wellsConfig: ModuleConfig = {
     { id: "details", label: "Well Details" },
     { id: "legal", label: "Legal Descriptions" },
     { id: "crossReferences", label: "Cross-References" },
+    { id: "documents", label: "Documents" },
   ],
   listFields: ["name", "operatorName", "stateCode", "countyName", "apiNumber"],
   fields: [
@@ -77,6 +78,16 @@ export const wellsConfig: ModuleConfig = {
       label: "Cross-References",
       type: "custom" as const,
       tab: "crossReferences",
+      section: "default",
+      gridColumn: "span 2" as const,
+    },
+
+    // ========== DOCUMENTS TAB ==========
+    {
+      id: "attachments",
+      label: "Attachments",
+      type: "custom" as const,
+      tab: "documents",
       section: "default",
       gridColumn: "span 2" as const,
     },

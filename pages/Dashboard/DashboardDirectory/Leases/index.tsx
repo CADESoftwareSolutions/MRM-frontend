@@ -4,7 +4,8 @@ import DashboardLayout from "../../../../components/DashboardComponents/Dashboar
 import { List } from "../../../../components/FormComponents/List";
 import Form from "../../../../components/FormComponents/Form";
 import { DeleteConfirmModal } from "../../../../components/modals/DeleteConfirmModal";
-import { LeaseAttachmentsTab } from "../../../../components/FormComponents/LeaseAttachmentsTab";
+import { RecordDocumentsTab } from "../../../../components/FormComponents/RecordDocumentsTab";
+import { useOpenRecordFromQuery } from "@/hooks/useOpenRecordFromQuery";
 import { CrossReferencesTab } from "../../../../components/FormComponents/CrossReferencesTab";
 import { TractPickerField, TractPickerFieldHandle, TractLinkEntry } from "../../../../components/FormComponents/TractPickerField";
 import {
@@ -41,8 +42,8 @@ const Leases = () => {
     setRecordationState(next);
   };
   const pendingRecordationDraftRef = useRef<DraftRecordation | null>(null);
-  // See Deeds/index.tsx's onSave for why this exists — forces MultiRecordationField to remount
-  // (clearing its local draft state) right after an auto-commit.
+  // Forces MultiRecordationField to remount (clearing its local draft state) right after onSave
+  // auto-commits that draft, since the component has no imperative reset.
   const [recordationDraftKey, setRecordationDraftKey] = useState(0);
   const [liveLocation, setLiveLocation] = useState<{ stateCode?: string; countyName?: string }>({});
   const tractPickerRef = useRef<TractPickerFieldHandle>(null);
@@ -104,8 +105,12 @@ const Leases = () => {
     _handleEdit(item);
   };
 
+  useOpenRecordFromQuery(filteredData, loading, handleEdit);
+
   const onSave = async (formData: any) => {
-    // See Deeds/index.tsx's onSave for the full explanation of this sequence.
+    // Commit anything typed into an open Legal Description card first, and stop if it needs the
+    // user (duplicate match popup) or failed. Then include an unadded Recordation draft as if
+    // "Add Recordation" had been clicked, so neither is silently dropped.
     setLegalDescriptionBlockError(null);
     if (tractPickerRef.current?.hasAnyValue()) {
       const outcome = await tractPickerRef.current.trySubmit();
@@ -207,7 +212,7 @@ const Leases = () => {
                   />
                 ),
                 attachments: (
-                  <LeaseAttachmentsTab
+                  <RecordDocumentsTab
                     entityType="lease"
                     entityId={selectedItem?.id ? Number(selectedItem.id) : null}
                   />

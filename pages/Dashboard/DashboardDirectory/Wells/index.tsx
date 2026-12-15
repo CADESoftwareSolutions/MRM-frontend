@@ -6,6 +6,8 @@ import Form from "../../../../components/FormComponents/Form";
 import { DeleteConfirmModal } from "../../../../components/modals/DeleteConfirmModal";
 import { TractPickerField, TractPickerFieldHandle, TractLinkEntry } from "../../../../components/FormComponents/TractPickerField";
 import { CrossReferencesTab } from "../../../../components/FormComponents/CrossReferencesTab";
+import { RecordDocumentsTab } from "../../../../components/FormComponents/RecordDocumentsTab";
+import { useOpenRecordFromQuery } from "@/hooks/useOpenRecordFromQuery";
 import wellsConfig from "@/config/wellsConfig";
 import { useWells } from "@/hooks/useWells";
 import { useLocationFieldOptions } from "@/hooks/useStateCountyReference";
@@ -84,6 +86,8 @@ const Wells = () => {
     setLegalDescriptionBlockError(null);
     _handleEdit(item);
   };
+
+  useOpenRecordFromQuery(filteredData, loading, handleEdit);
 
   const onSave = async (formData: any) => {
     // See Deeds/index.tsx's onSave for the full explanation of this sequence (no Recordation
@@ -165,6 +169,12 @@ const Wells = () => {
                 ),
                 crossReferences: (
                   <CrossReferencesTab
+                    entityType="well"
+                    entityId={selectedItem?.id ? Number(selectedItem.id) : null}
+                  />
+                ),
+                attachments: (
+                  <RecordDocumentsTab
                     entityType="well"
                     entityId={selectedItem?.id ? Number(selectedItem.id) : null}
                   />

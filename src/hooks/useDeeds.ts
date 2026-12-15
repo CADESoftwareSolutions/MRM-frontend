@@ -15,6 +15,7 @@ import {
 import { FETCH_TRACTS } from "../graphql/Tracts";
 import { TractOption } from "./useTracts";
 import { RecordationEntry } from "../../components/FormComponents/MultiRecordationField";
+import type { ConveyancePartyRow } from "../../components/FormComponents/ConveyancePartiesField";
 import { TractLinkEntry, transformTractLinks, buildTractLinkInputs } from "../../components/FormComponents/TractPickerField";
 import {
   AcquisitionLinkValue,
@@ -50,14 +51,37 @@ const transformRecordation = (rec: any): RecordationEntry => ({
   recordingDate: rec.recordingDate || "",
 });
 
-// Backend stores grantor/grantee as title_document_conveyance_party rows (multi-grantee).
-// FE still edits a single flat grantor + grantee pair, so we surface the first row per role
-// and keep the raw list around in _conveyanceParties to avoid dropping extra rows on save.
 const sortByOrder = (parties: any[]) =>
   [...parties].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
 
 const partyByRole = (parties: any[], role: string) =>
   sortByOrder(parties.filter((p) => p.role === role));
+
+interface RawConveyanceParty {
+  role: string;
+  name?: string | null;
+  interest?: string | null;
+  sortOrder?: number | null;
+}
+
+// Backend stores grantor/grantee as title_document_conveyance_party rows: a name and interest
+// each, with no link to a contact. The form matches each name back to a contact by name.
+const transformParties = (parties: RawConveyanceParty[]): ConveyancePartyRow[] =>
+  (["grantor", "grantee"] as const).flatMap((role) =>
+    partyByRole(parties, role).map((party: RawConveyanceParty, index) => ({
+      key: `${role}-${index}`,
+      role,
+      name: party.name || "",
+      interest: party.interest || "",
+      contactId: null,
+    })),
+  );
+
+const joinPartyNames = (parties: RawConveyanceParty[], role: string) =>
+  partyByRole(parties, role)
+    .map((party: RawConveyanceParty) => party.name)
+    .filter(Boolean)
+    .join("; ");
 
 // A deed can cover several tracts: each distinct value once, in the deed's own tract order.
 const joinTractValues = (tractLinks: any[] | undefined, key: "blockNo" | "section") => {
@@ -97,16 +121,10 @@ const sortDeeds = (deeds: Record<string, any>[], { column, direction }: ListSort
 
 const transformDeed = (deed: any): Record<string, any> => {
   const parties = deed.conveyanceParties || [];
-  const grantors = partyByRole(parties, "grantor");
-  const grantees = partyByRole(parties, "grantee");
   return {
     id: deed.id,
     documentType: deed.documentType || "",
     interestType: deed.interestType || "",
-    grantor: grantors[0]?.name || "",
-    grantorInterestConveyed: grantors[0]?.interest || "",
-    grantee: grantees[0]?.name || "",
-    granteeInterestReceived: grantees[0]?.interest || "",
     stateCode: deed.stateCode || "",
     countyName: deed.countyName || "",
     effectiveDate: deed.effectiveDate || "",
@@ -114,54 +132,50 @@ const transformDeed = (deed: any): Record<string, any> => {
     reservations: deed.reservations || "",
     notes: deed.notes || "",
     // List-only columns; the form never reads or saves these.
+    grantor: joinPartyNames(parties, "grantor"),
+    grantee: joinPartyNames(parties, "grantee"),
     blockNo: joinTractValues(deed.tracts, "blockNo"),
     section: joinTractValues(deed.tracts, "section"),
     addedOn: formatAddedOn(deed.createdAt),
     _createdAt: deed.createdAt || "",
     _recordation: (deed.recordations || []).map(transformRecordation),
     _tracts: transformTractLinks(deed.tracts),
-    _conveyanceParties: parties,
+    _parties: transformParties(parties),
     _acquisitionLinks: transformAcquisitionLinks(deed.acquisitionLinks),
   };
 };
 
-// Only index 0 of each role is editable via the flat form fields; any additional
-// rows (multi-grantee deeds) are passed through unchanged so saving doesn't delete them.
-const buildConveyancePartyInputs = (
-  formData: Record<string, any>,
-  existingParties: any[],
-) => {
-  const buildRole = (role: string, name: string, interest: string) => {
-    const rest = partyByRole(existingParties, role).slice(1);
-    const entries: any[] = [];
-    if (name) entries.push({ role, name, interest: interest || null, sortOrder: 0 });
-    rest.forEach((p, i) =>
-      entries.push({ role, name: p.name, interest: p.interest || null, sortOrder: i + 1 })
-    );
-    return entries;
-  };
-
-  return [
-    ...buildRole("grantor", formData.grantor, formData.grantorInterestConveyed),
-    ...buildRole("grantee", formData.grantee, formData.granteeInterestReceived),
-  ];
-};
+// The BE replaces every party row on save and rejects a blank name, so blank rows are dropped.
+const buildConveyancePartyInputs = (rows: ConveyancePartyRow[]) =>
+  (["grantor", "grantee"] as const).flatMap((role) =>
+    rows
+      .filter((row) => row.role === role && row.name.trim())
+      .map((row, index) => ({
+        role,
+        name: row.name.trim(),
+        interest: row.interest.trim() || null,
+        sortOrder: index,
+      })),
+  );
 
 const buildDeedMutationVariables = (
   formData: Record<string, any>,
   recordation: RecordationEntry[],
   tracts: TractLinkEntry[],
+  parties: ConveyancePartyRow[],
   accountId: number,
-  existingParties: any[],
+  existingAcres: number | string | null | undefined,
 ) => ({
   accountId,
   documentType: formData.documentType || null,
   interestType: formData.interestType || null,
-  conveyanceParties: buildConveyancePartyInputs(formData, existingParties),
+  conveyanceParties: buildConveyancePartyInputs(parties),
   stateCode: formData.stateCode || null,
   countyName: formData.countyName || null,
   effectiveDate: formData.effectiveDate || null,
-  acres: formData.acres ? Number(formData.acres) : null,
+  // The form no longer shows deed-level acres (acres are per legal description now), so an
+  // existing deed's value is sent back as loaded.
+  acres: existingAcres === "" || existingAcres == null ? null : Number(existingAcres),
   reservations: formData.reservations || null,
   notes: formData.notes || null,
   recordations: recordation.map(buildRecordationInput),
@@ -269,6 +283,7 @@ export const useDeeds = ({ config: _config, accountId }: UseDeedsProps) => {
     formData: Record<string, any>,
     recordation: RecordationEntry[],
     tracts: TractLinkEntry[],
+    parties: ConveyancePartyRow[],
     acquisitionLink: AcquisitionLinkValue,
   ) => {
     // Keyed off an existing id rather than `view`: an add whose deed saved but whose acquisition
@@ -279,8 +294,9 @@ export const useDeeds = ({ config: _config, accountId }: UseDeedsProps) => {
         formData,
         recordation,
         tracts,
+        parties,
         accountId,
-        selectedItem?._conveyanceParties || [],
+        selectedItem?.acres,
       );
       if (deedId == null) {
         const result = await executeGraphQL(CREATE_DEED_MUTATION, variables);

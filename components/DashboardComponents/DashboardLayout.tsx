@@ -32,9 +32,67 @@ import { useQuery } from "@tanstack/react-query";
 import { userProfileAtom } from "@/atoms/userProfileAtom";
 import { API_URL } from "@/lib/api";
 import { Z_INDEX } from "@/lib/zIndex";
+import { useRouteChangePending } from "@/hooks/useRouteChangePending";
 
 const fullWidth = 240;
 const collapsedWidth = 60;
+
+const menuItems = [
+  { type: "link", text: "Home", icon: House, route: "/Dashboard" },
+  {
+    type: "group",
+    text: "Land",
+    icon: Layers,
+    items: [
+      { text: "Acquisitions", route: "/Dashboard/acquisitions" },
+      { text: "Deeds", route: "/Dashboard/deeds" },
+      { text: "Leases", route: "/Dashboard/leases" },
+      { text: "Tracts", route: "/Dashboard/tracts" },
+      { text: "Wells", route: "/Dashboard/wells" },
+    ],
+  },
+  {
+    type: "group",
+    text: "Accounting",
+    icon: FileText,
+    items: [
+      { text: "Chart of Accounts", route: "/Dashboard/chart-of-accounts" },
+      { text: "Revenue Check Input", route: "/Dashboard/revenue-check-input" },
+      { text: "Revenue Checks", route: "/Dashboard/revenue-checks" },
+    ],
+  },
+  {
+    type: "link",
+    text: "Documents",
+    icon: File,
+    route: "/Dashboard/documents",
+  },
+  {
+    type: "link",
+    text: "Reports",
+    icon: BarChart3,
+    route: "/Dashboard/reports",
+  },
+  {
+    type: "link",
+    text: "Contacts",
+    icon: Users,
+    route: "/Dashboard/contacts",
+  },
+  {
+    type: "link",
+    text: "Settings",
+    icon: Settings,
+    route: "/Dashboard/settings",
+  },
+];
+
+const menuRoutes = menuItems.flatMap((item) =>
+  item.type === "group" ? item.items ?? [] : [{ text: item.text, route: item.route! }],
+);
+
+const routeLabel = (path: string) =>
+  menuRoutes.find((item) => item.route.toLowerCase() === path)?.text ?? "";
 
 const DashboardLayout: React.FC<PropsWithChildren> = ({ children }) => {
   const [openAccordions, setOpenAccordions] = useAtom(openAccordionsAtom);
@@ -44,22 +102,30 @@ const DashboardLayout: React.FC<PropsWithChildren> = ({ children }) => {
   const isLight = theme === "light";
   const router = useRouter();
   const setModuleView = useSetAtom(moduleViewAtom);
+  const pendingPath = useRouteChangePending();
 
   // asPath, not pathname: next.config.js rewrites e.g. /Dashboard/deeds to
   // /Dashboard/DashboardDirectory/Deeds, and pathname is the rewritten page path, which never
   // matches the menu's routes.
-  const isCurrentRoute = (route: string) =>
-    router.asPath.split(/[?#]/)[0].toLowerCase() === route.toLowerCase();
+  const currentPath = router.asPath.split(/[?#]/)[0].toLowerCase();
+  const isCurrentRoute = (route: string) => currentPath === route.toLowerCase();
+  const isShownRoute = (route: string) => (pendingPath ?? currentPath) === route.toLowerCase();
 
   // Module pages switch between their list and add/edit form via moduleViewAtom, not the URL, so
   // pushing the route you're already on does nothing — reset the view to get back to the list.
   // A query string means the page is showing one record by URL (e.g. revenue-check-input?id=…),
-  // so going to the bare route is the way back to its starting view.
+  // so going to the bare route is the way back to its starting view. While another page loads,
+  // pushing this one cancels that load.
   const hasQuery = router.asPath.split("#")[0].includes("?");
   const navigate = (route: string) => {
-    if (isCurrentRoute(route) && !hasQuery) setModuleView("list");
+    if (isCurrentRoute(route) && !hasQuery && pendingPath === null) setModuleView("list");
     else router.push(route);
   };
+
+  // The menu is buttons rather than <Link>s, so nothing prefetches its pages. Next skips this in dev.
+  useEffect(() => {
+    for (const { route } of menuRoutes) void router.prefetch(route);
+  }, [router]);
 
   const { data: profileData, error: profileError } = useQuery({
     queryKey: ["profile"],
@@ -90,56 +156,6 @@ const DashboardLayout: React.FC<PropsWithChildren> = ({ children }) => {
   }, [isLight]);
   const sidebarWidth = sidebarOpen ? fullWidth : collapsedWidth;
   const toggleSidebar = () => setSidebarOpen((prev) => !prev);
-
-  const menuItems = [
-    { type: "link", text: "Home", icon: House, route: "/Dashboard" },
-    {
-      type: "group",
-      text: "Land",
-      icon: Layers,
-      items: [
-        { text: "Acquisitions", route: "/Dashboard/acquisitions" },
-        { text: "Deeds", route: "/Dashboard/deeds" },
-        { text: "Leases", route: "/Dashboard/leases" },
-        { text: "Tracts", route: "/Dashboard/tracts" },
-        { text: "Wells", route: "/Dashboard/wells" },
-      ],
-    },
-    {
-      type: "group",
-      text: "Accounting",
-      icon: FileText,
-      items: [
-        { text: "Chart of Accounts", route: "/Dashboard/chart-of-accounts" },
-        { text: "Revenue Check Input", route: "/Dashboard/revenue-check-input" },
-        { text: "Revenue Checks", route: "/Dashboard/revenue-checks" },
-      ],
-    },
-    {
-      type: "link",
-      text: "Documents",
-      icon: File,
-      route: "/Dashboard/documents",
-    },
-    {
-      type: "link",
-      text: "Reports",
-      icon: BarChart3,
-      route: "/Dashboard/reports",
-    },
-    {
-      type: "link",
-      text: "Contacts",
-      icon: Users,
-      route: "/Dashboard/contacts",
-    },
-    {
-      type: "link",
-      text: "Settings",
-      icon: Settings,
-      route: "/Dashboard/settings",
-    },
-  ];
 
   const handleAccordionChange = (groupText: string) => {
     setOpenAccordions((prev) =>
@@ -214,7 +230,7 @@ const DashboardLayout: React.FC<PropsWithChildren> = ({ children }) => {
           {menuItems.map((group) => {
             const Icon = group.icon;
             const isActive =
-              group.type === "link" && isCurrentRoute(group.route!);
+              group.type === "link" && isShownRoute(group.route!);
 
             const navText = isLight ? "text-purple-900" : "text-white";
             const navHover = isLight
@@ -296,7 +312,7 @@ const DashboardLayout: React.FC<PropsWithChildren> = ({ children }) => {
                           variant="ghost"
                           onClick={() => navigate(subItem.route)}
                           className={`w-full justify-start h-9 text-sm cursor-pointer px-4 ${subText} ${navHover} ${
-                            isCurrentRoute(subItem.route) ? subActive : ""
+                            isShownRoute(subItem.route) ? subActive : ""
                           }`}
                         >
                           {subItem.text}
@@ -317,8 +333,23 @@ const DashboardLayout: React.FC<PropsWithChildren> = ({ children }) => {
           marginLeft: `${sidebarWidth}px`,
         }}
       >
-        <DashboardHeader sidebarWidth={sidebarWidth} />
-        <div className={`dashboard-content ${isLight ? "light-theme" : ""}`}>{children}</div>
+        <DashboardHeader
+          sidebarWidth={sidebarWidth}
+          loadingTitle={pendingPath === null ? null : routeLabel(pendingPath)}
+        />
+        <div className={`dashboard-content ${isLight ? "light-theme" : ""}`}>
+          {/* Hidden, not unmounted: a cancelled load comes back to this page as it was. */}
+          <div hidden={pendingPath !== null}>{children}</div>
+          {pendingPath !== null && (
+            <div
+              role="status"
+              aria-label={`Loading ${routeLabel(pendingPath) || "page"}`}
+              className="flex min-h-screen items-center justify-center pt-16"
+            >
+              <div className="w-10 h-10 rounded-full border-4 border-purple-300/20 border-t-purple-400 animate-spin" />
+            </div>
+          )}
+        </div>
       </main>
 
       <ToastHost />
