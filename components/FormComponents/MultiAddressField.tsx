@@ -172,7 +172,7 @@ export const MultiAddressField = ({
           <div>
             <Label className={labelCls}>
               Address
-              <span className="text-red-400 ml-1">*</span>
+              <span className="required-mark ml-1">*</span>
             </Label>
             <Input
               value={activeEntry.address}
@@ -196,7 +196,7 @@ export const MultiAddressField = ({
             <div>
               <Label className={labelCls}>
                 City
-                <span className="text-red-400 ml-1">*</span>
+                <span className="required-mark ml-1">*</span>
               </Label>
               <Input
                 value={activeEntry.city}
@@ -209,7 +209,7 @@ export const MultiAddressField = ({
               <div>
                 <Label className={labelCls}>
                   State
-                  <span className="text-red-400 ml-1">*</span>
+                  <span className="required-mark ml-1">*</span>
                 </Label>
                 <Select
                   value={activeEntry.state || undefined}

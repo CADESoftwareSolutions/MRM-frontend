@@ -1,12 +1,12 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type ForwardedRef } from "react";
 import { useAtom } from "jotai";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Pencil, Search, Trash2 } from "lucide-react";
+import { Pencil, Search, Trash2 } from "lucide-react";
 import { themeAtom } from "@/atoms/NavigationAtom";
 import { AddNewButton } from "./AddNewButton";
 import { LegalDescriptionForm, LegalDescriptionFormHandle } from "./LegalDescriptionForm";
 import { TractLegalSummary } from "./TractLegalSummary";
-import { keyLegalValues } from "./legalDescriptionFields";
+import { TractCardHeader, tractCardClass, tractCardIconButtonClass } from "./TractCardHeader";
 import { LinkTractDocumentsModal } from "../modals/LinkTractDocumentsModal";
 import { useAddFormToggle } from "@/hooks/useAddFormToggle";
 import { TractOption, tractDisplayLabel } from "@/hooks/useTracts";
@@ -39,11 +39,16 @@ interface TractPickerFieldProps {
   locationTabLabel?: string;
 }
 
-// Same shape as the thing it wraps — hasAnyValue/trySubmit check BOTH the "add" card and, if the
-// pencil icon is open on an existing entry, that "edit" card too (see useImperativeHandle below),
-// so a parent force-submitting this handle never misses whichever one actually has unsaved
-// content. Each card is unmounted while closed, so a closed one reports nothing pending.
-export type TractPickerFieldHandle = LegalDescriptionFormHandle;
+// hasAnyValue/trySubmit check BOTH the "add" card and, if the pencil icon is open on an existing
+// entry, that "edit" card too (see useImperativeHandle below), so a parent force-submitting this
+// handle never misses whichever one actually has unsaved content. Each card is unmounted while
+// closed, so a closed one reports nothing pending.
+export type TractPickerFieldHandle = LegalDescriptionFormHandle & {
+  /** Opens the "New Legal Description" card and scrolls to it. */
+  openAdd: () => void;
+  /** Opens a linked entry's edit card, as its pencil icon does, and scrolls to it. */
+  editTract: (tractId: number) => void;
+};
 
 const inputCls =
   "w-full h-9 bg-white/5 border border-purple-300/30 rounded-md px-2 text-sm text-white placeholder:text-white/30 outline-none focus:border-purple-400 transition-colors";
@@ -173,7 +178,17 @@ const TractPickerFieldImpl = (
       if (!addFormRef.current?.hasAnyValue()) return "empty";
       return addFormRef.current.trySubmit();
     },
+    openAdd: addForm.open,
+    editTract: (tractId: number) => {
+      const tract = tractsById.get(toTractId(tractId));
+      if (tract) setEditingTract(tract);
+    },
   }));
+
+  const editAnchorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (editingTract) editAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [editingTract]);
 
   const linkedIds = useMemo(() => new Set(value.map((entry) => toTractId(entry.tractId))), [value]);
   const filteredTracts = useMemo(
@@ -296,122 +311,77 @@ const TractPickerFieldImpl = (
             // Being edited below instead of shown as a static card.
             if (editingTract && toTractId(editingTract.id) === entry.tractId) {
               return (
-                <LegalDescriptionForm
-                  ref={editFormRef}
-                  key={entry.tractId}
-                  mode="edit"
-                  accountId={accountId}
-                  initialData={editingTract}
-                  availableTracts={availableTracts}
-                  linkedTractIds={linkedIds}
-                  defaultState={defaultState}
-                  defaultCounty={defaultCounty}
-                  locationTabLabel={locationTabLabel}
-                  onClose={() => setEditingTract(null)}
-                  onSaved={(tract) => {
-                    const saved = { ...tract, id: toTractId(tract.id) } as TractOption;
-                    updateEntry(saved.id, { tractName: tractDisplayLabel(saved) });
-                  }}
-                  onLinkExisting={(matched) => {
-                    linkExistingTract({ ...matched, id: toTractId(matched.id) }, entry.tractId);
-                    setEditingTract(null);
-                  }}
-                />
+                <div key={entry.tractId} ref={editAnchorRef} className="scroll-mt-20 scroll-mb-6">
+                  <LegalDescriptionForm
+                    ref={editFormRef}
+                    mode="edit"
+                    accountId={accountId}
+                    initialData={editingTract}
+                    availableTracts={availableTracts}
+                    linkedTractIds={linkedIds}
+                    defaultState={defaultState}
+                    defaultCounty={defaultCounty}
+                    locationTabLabel={locationTabLabel}
+                    onClose={() => setEditingTract(null)}
+                    onSaved={(tract) => {
+                      const saved = { ...tract, id: toTractId(tract.id) } as TractOption;
+                      updateEntry(saved.id, { tractName: tractDisplayLabel(saved) });
+                    }}
+                    onLinkExisting={(matched) => {
+                      linkExistingTract({ ...matched, id: toTractId(matched.id) }, entry.tractId);
+                      setEditingTract(null);
+                    }}
+                  />
+                </div>
               );
             }
 
             const fullTract = tractsById.get(toTractId(entry.tractId));
             const expanded = expandedIds.has(entry.tractId);
-            const keyValues = fullTract ? keyLegalValues(fullTract) : [];
-            const tractNumber = `Tract #${entry.tractId}`;
-            const tractName = fullTract ? fullTract.tractLabel || fullTract.tractNo : null;
-            const name = fullTract ? tractDisplayLabel(fullTract) : entry.tractName || tractNumber;
-            const dividerCls = `h-6 w-px shrink-0 ${isLight ? "bg-purple-300" : "bg-purple-300/40"}`;
 
             return (
-              <div
-                key={entry.tractId}
-                className={`rounded-xl border ${isLight ? "border-purple-300 bg-white" : "border-purple-400/40 bg-white/5"}`}
-              >
-                {/* The whole row toggles. The chevron button is its keyboard/screen-reader handle
-                    and has no onClick of its own: its clicks (Enter/Space included) bubble up to
-                    this one, while pencil and trash stop theirs. */}
-                <div
-                  onClick={() => toggleExpanded(entry.tractId)}
-                  className={`flex cursor-pointer select-none items-center gap-3 py-2.5 pl-3 pr-3 transition-colors ${
-                    expanded ? "rounded-t-xl" : "rounded-xl"
-                  } ${
-                    isLight
-                      ? "bg-gradient-to-r from-purple-100 to-purple-50/40 hover:bg-purple-100/60"
-                      : "bg-gradient-to-r from-violet-500/20 to-white/[0.03] hover:bg-white/5"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    aria-expanded={expanded}
-                    aria-label={`${name} details`}
-                    className="shrink-0 rounded p-0.5 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-purple-400/60"
-                  >
-                    <ChevronRight
-                      className={`w-4 h-4 text-purple-300 transition-transform ${expanded ? "rotate-90" : ""}`}
-                    />
-                  </button>
-                  {/* Each value's divider sits in the gap to its left, so the one starting a
-                      wrapped line falls outside this box and overflow-hidden clips it. */}
-                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-9 gap-y-1 overflow-hidden">
-                    <span title={name} className="flex min-w-0 max-w-full items-baseline gap-2">
-                      <span className="shrink-0 text-sm font-semibold text-purple-200">{tractNumber}</span>
-                      {tractName && <span className="truncate text-sm text-white/80">{tractName}</span>}
-                    </span>
-                    {keyValues.map(({ id, label, value }) => (
-                      <span key={id} className="relative flex min-w-0 max-w-full items-baseline gap-1.5">
-                        <span className={`absolute -left-4.5 top-1/2 -translate-y-1/2 ${dividerCls}`} />
-                        <span className="shrink-0 text-xs uppercase tracking-wide text-purple-300/70">
-                          {label}
-                        </span>
-                        <span title={value} className="truncate text-lg font-semibold text-white">
-                          {value}
-                        </span>
-                      </span>
-                    ))}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <span className={`mr-1 ${dividerCls}`} />
-                    <button
-                      type="button"
-                      disabled={!fullTract}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (fullTract) setEditingTract(fullTract);
-                      }}
-                      title={fullTract ? "Edit legal description" : undefined}
-                      className={`p-1.5 rounded-md transition-colors ${
-                        fullTract ? "cursor-pointer" : "cursor-not-allowed opacity-40"
-                      } ${
-                        isLight
-                          ? "text-purple-600 hover:text-purple-800 hover:bg-purple-100"
-                          : "text-purple-300 hover:text-purple-100 hover:bg-purple-500/20"
-                      }`}
-                    >
-                      <Pencil className="w-3.5 h-3.5" strokeWidth={2.5} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        removeEntry(entry.tractId);
-                      }}
-                      className={`p-1.5 rounded-md transition-colors cursor-pointer ${
-                        isLight
-                          ? "text-red-600 hover:text-red-800 hover:bg-red-50"
-                          : "text-red-400 hover:text-red-200 hover:bg-red-500/20"
-                      }`}
-                      title="Remove"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" strokeWidth={2.5} />
-                    </button>
-                  </div>
-                </div>
+              <div key={entry.tractId} className={tractCardClass(isLight)}>
+                <TractCardHeader
+                  tractId={entry.tractId}
+                  tract={fullTract}
+                  fallbackName={entry.tractName}
+                  expanded={expanded}
+                  onToggle={() => toggleExpanded(entry.tractId)}
+                  isLight={isLight}
+                  actions={
+                    <>
+                      <button
+                        type="button"
+                        disabled={!fullTract}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (fullTract) setEditingTract(fullTract);
+                        }}
+                        title={fullTract ? "Edit legal description" : undefined}
+                        className={`${tractCardIconButtonClass(isLight)} ${
+                          fullTract ? "cursor-pointer" : "cursor-not-allowed opacity-40"
+                        }`}
+                      >
+                        <Pencil className="w-3.5 h-3.5" strokeWidth={2.5} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeEntry(entry.tractId);
+                        }}
+                        className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                          isLight
+                            ? "text-red-600 hover:text-red-800 hover:bg-red-50"
+                            : "text-red-400 hover:text-red-200 hover:bg-red-500/20"
+                        }`}
+                        title="Remove"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" strokeWidth={2.5} />
+                      </button>
+                    </>
+                  }
+                />
 
                 {/* One shared divider for the whole card body (read-only Legal Description +
                     editable per-link overrides) instead of two, so there's one less border/

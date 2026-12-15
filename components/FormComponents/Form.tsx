@@ -62,6 +62,10 @@ interface FormProps {
    * form's own State/County) without re-rendering on every keystroke across the whole form. */
   watchFields?: string[];
   onFieldsChange?: (values: Record<string, any>) => void;
+  /** Fires on every Save click, before validation — lets a parent flag its own custom fields'
+   * missing values at the same moment this form flags its fields, even when validation fails and
+   * onSave never runs. */
+  onSubmitAttempt?: () => void;
 }
 
 export interface FormHandle {
@@ -81,7 +85,12 @@ export interface FormHandle {
    * was persisted. The caller must treat that as a failure, not silently proceed. Resolves to
    * true once onSave has actually run to completion. */
   submit: () => Promise<boolean>;
+  /** Switches to one of the config's tabs, e.g. from a summary on one tab to where it's edited. */
+  setActiveTab: (tabId: string) => void;
 }
+
+/** A section's uppercase heading — exported for custom content that draws its own heading. */
+export const FORM_SECTION_HEADING_CLASS = "text-sm font-semibold text-white/90 uppercase tracking-wider mb-1.5";
 
 const INPUT_TYPES: Record<string, string> = {
   text: "text",
@@ -115,6 +124,7 @@ const FormImpl: React.ForwardRefRenderFunction<FormHandle, FormProps> = (
     submitLabel,
     watchFields,
     onFieldsChange,
+    onSubmitAttempt,
   },
   ref,
 ) => {
@@ -167,7 +177,13 @@ const FormImpl: React.ForwardRefRenderFunction<FormHandle, FormProps> = (
       )();
       return valid;
     },
+    setActiveTab,
   }));
+
+  const submitClick = (event: React.BaseSyntheticEvent) => {
+    onSubmitAttempt?.();
+    return handleSubmit(onSave)(event);
+  };
 
   // Key off the watched fields' actual values, not a fresh watchFields
   // array reference, so this only fires when one of those specific values really changes.
@@ -329,7 +345,7 @@ const FormImpl: React.ForwardRefRenderFunction<FormHandle, FormProps> = (
         <Label className="form-field-label font-semibold flex items-center gap-1 mb-1 text-sm">
           {field.label}
           {field.required && (
-            <span className="text-red-500 text-sm font-bold">*</span>
+            <span className="required-mark">*</span>
           )}
         </Label>
         {field.helpText && (
@@ -593,7 +609,7 @@ const FormImpl: React.ForwardRefRenderFunction<FormHandle, FormProps> = (
             >
               {sectionId !== "default" &&
                 !visibleFields.some((f) => f.hideSectionHeader) && (
-                  <h3 className="text-sm font-semibold text-white/90 uppercase tracking-wider mb-1.5">
+                  <h3 className={FORM_SECTION_HEADING_CLASS}>
                     {sectionId.replace(/-/g, " ")}
                   </h3>
                 )}
@@ -760,7 +776,7 @@ const FormImpl: React.ForwardRefRenderFunction<FormHandle, FormProps> = (
             size="sm"
             disabled={isSubmitting}
             className="bg-purple-600 hover:bg-purple-700 cursor-pointer"
-            onClick={handleSubmit(onSave)}
+            onClick={submitClick}
           >
             {saveButtonLabel}
           </Button>
@@ -772,7 +788,7 @@ const FormImpl: React.ForwardRefRenderFunction<FormHandle, FormProps> = (
           <Button
             disabled={isSubmitting}
             className="flex-1 bg-purple-600 hover:bg-purple-700 cursor-pointer"
-            onClick={handleSubmit(onSave)}
+            onClick={submitClick}
           >
             {saveButtonLabel}
           </Button>

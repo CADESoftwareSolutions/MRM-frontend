@@ -50,7 +50,7 @@ export const FieldShell = ({
         className="mb-1 flex items-center gap-1 text-sm font-semibold text-white"
       >
         {label}
-        {required && <span className="text-sm font-bold text-red-500">*</span>}
+        {required && <span className="required-mark">*</span>}
         {autoFilled && <AutoFilledBadge className="ml-1" />}
       </Label>
       {field}

@@ -95,7 +95,7 @@ const UserSettings = () => {
                   <div className="grid grid-cols-2 gap-x-4 gap-y-2">
                     <div>
                       <Label className="form-field-label font-semibold mb-1 text-xs flex items-center gap-1">
-                        First Name <span className="text-red-500 font-bold">*</span>
+                        First Name <span className="required-mark">*</span>
                       </Label>
                       <Input
                         placeholder="John"
@@ -105,7 +105,7 @@ const UserSettings = () => {
                     </div>
                     <div>
                       <Label className="form-field-label font-semibold mb-1 text-xs flex items-center gap-1">
-                        Last Name <span className="text-red-500 font-bold">*</span>
+                        Last Name <span className="required-mark">*</span>
                       </Label>
                       <Input
                         placeholder="Doe"
@@ -115,7 +115,7 @@ const UserSettings = () => {
                     </div>
                     <div className="col-span-2">
                       <Label className="form-field-label font-semibold mb-1 text-xs flex items-center gap-1">
-                        <Mail className="w-3 h-3" /> Email Address <span className="text-red-500 font-bold">*</span>
+                        <Mail className="w-3 h-3" /> Email Address <span className="required-mark">*</span>
                       </Label>
                       <Input
                         type="email"

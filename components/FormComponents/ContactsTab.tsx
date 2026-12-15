@@ -182,7 +182,7 @@ export const ContactsTab: React.FC<ContactsTabProps> = ({
             <div>
               <Label className="form-field-label font-semibold text-sm mb-2 block">
                 First Name{" "}
-                <span className="text-red-500 text-sm font-bold">*</span>
+                <span className="required-mark">*</span>
               </Label>
               <Input
                 value={form.nameFirst}
@@ -209,7 +209,7 @@ export const ContactsTab: React.FC<ContactsTabProps> = ({
             <div>
               <Label className="form-field-label font-semibold text-sm mb-2 block">
                 Last Name{" "}
-                <span className="text-red-500 text-sm font-bold">*</span>
+                <span className="required-mark">*</span>
               </Label>
               <Input
                 value={form.nameLast}

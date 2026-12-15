@@ -95,7 +95,7 @@ export const AddressesSection = ({
                 {isPhysical ? (
                   <span className="text-sm font-semibold text-purple-100 bg-purple-500/20 border border-purple-400/30 px-3 py-1 rounded-full">
                     Physical
-                    <span className="text-red-400 ml-1">*</span>
+                    <span className="required-mark ml-1">*</span>
                   </span>
                 ) : (
                   <Select
@@ -136,7 +136,7 @@ export const AddressesSection = ({
             <div className="grid grid-cols-2 gap-x-6 gap-y-4">
               <div className="col-span-2">
                 <Label className={labelClass}>
-                  Address{isPhysical && <span className="text-red-400 ml-1">*</span>}
+                  Address{isPhysical && <span className="required-mark ml-1">*</span>}
                 </Label>
                 <Input
                   value={addr.address}
@@ -161,7 +161,7 @@ export const AddressesSection = ({
 
               <div>
                 <Label className={labelClass}>
-                  City{isPhysical && <span className="text-red-400 ml-1">*</span>}
+                  City{isPhysical && <span className="required-mark ml-1">*</span>}
                 </Label>
                 <Input
                   value={addr.city}
@@ -177,7 +177,7 @@ export const AddressesSection = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label className={labelClass}>
-                    State{isPhysical && <span className="text-red-400 ml-1">*</span>}
+                    State{isPhysical && <span className="required-mark ml-1">*</span>}
                   </Label>
                   <Select
                     value={addr.state}
