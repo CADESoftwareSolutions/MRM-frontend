@@ -17,15 +17,20 @@ import { Z_INDEX } from "@/lib/zIndex";
 
 type DashboardHeaderProps = {
   sidebarWidth: number;
+  /** Set while the next page loads: its menu name, or "" when it isn't in the menu. */
+  loadingTitle?: string | null;
 };
 
-const DashboardHeader: React.FC<DashboardHeaderProps> = ({ sidebarWidth }) => {
+const DashboardHeader: React.FC<DashboardHeaderProps> = ({ sidebarWidth, loadingTitle }) => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [userProfile, setUserProfile] = useAtom(userProfileAtom);
   const [theme, setTheme] = useAtom(themeAtom);
-  const [pageHeader] = useAtom(pageHeaderAtom);
+  const [currentPageHeader] = useAtom(pageHeaderAtom);
   const isLight = theme === "light";
+  // The subtitle line holds the title where most pages will put it, so it doesn't shift on arrival.
+  const pageHeader =
+    loadingTitle == null ? currentPageHeader : { title: loadingTitle, subtitle: "Loading…" };
 
   const handleLogout = async () => {
     try {

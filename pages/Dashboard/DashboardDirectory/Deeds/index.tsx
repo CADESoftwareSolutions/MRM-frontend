@@ -4,7 +4,8 @@ import DashboardLayout from "../../../../components/DashboardComponents/Dashboar
 import { List } from "../../../../components/FormComponents/List";
 import Form from "../../../../components/FormComponents/Form";
 import { DeleteConfirmModal } from "../../../../components/modals/DeleteConfirmModal";
-import { LeaseAttachmentsTab } from "../../../../components/FormComponents/LeaseAttachmentsTab";
+import { RecordDocumentsTab } from "../../../../components/FormComponents/RecordDocumentsTab";
+import { useOpenRecordFromQuery } from "@/hooks/useOpenRecordFromQuery";
 import { CrossReferencesTab } from "../../../../components/FormComponents/CrossReferencesTab";
 import { TractPickerField, TractPickerFieldHandle, TractLinkEntry } from "../../../../components/FormComponents/TractPickerField";
 import { LinkedTractNumbers } from "../../../../components/FormComponents/LinkedTractNumbers";
@@ -138,6 +139,8 @@ const Deeds = () => {
     setLegalDescriptionBlockError(null);
     _handleEdit(item);
   };
+
+  useOpenRecordFromQuery(filteredData, loading, handleEdit);
 
   const onSave = async (formData: any) => {
     setLegalDescriptionBlockError(null);
@@ -275,7 +278,7 @@ const Deeds = () => {
                   />
                 ),
                 attachments: (
-                  <LeaseAttachmentsTab
+                  <RecordDocumentsTab
                     entityType="title_document"
                     entityId={selectedItem?.id ? Number(selectedItem.id) : null}
                   />

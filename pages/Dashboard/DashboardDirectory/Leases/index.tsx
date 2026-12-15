@@ -4,7 +4,8 @@ import DashboardLayout from "../../../../components/DashboardComponents/Dashboar
 import { List } from "../../../../components/FormComponents/List";
 import Form from "../../../../components/FormComponents/Form";
 import { DeleteConfirmModal } from "../../../../components/modals/DeleteConfirmModal";
-import { LeaseAttachmentsTab } from "../../../../components/FormComponents/LeaseAttachmentsTab";
+import { RecordDocumentsTab } from "../../../../components/FormComponents/RecordDocumentsTab";
+import { useOpenRecordFromQuery } from "@/hooks/useOpenRecordFromQuery";
 import { CrossReferencesTab } from "../../../../components/FormComponents/CrossReferencesTab";
 import { TractPickerField, TractPickerFieldHandle, TractLinkEntry } from "../../../../components/FormComponents/TractPickerField";
 import {
@@ -103,6 +104,8 @@ const Leases = () => {
     setLegalDescriptionBlockError(null);
     _handleEdit(item);
   };
+
+  useOpenRecordFromQuery(filteredData, loading, handleEdit);
 
   const onSave = async (formData: any) => {
     // See Deeds/index.tsx's onSave for the full explanation of this sequence.
@@ -207,7 +210,7 @@ const Leases = () => {
                   />
                 ),
                 attachments: (
-                  <LeaseAttachmentsTab
+                  <RecordDocumentsTab
                     entityType="lease"
                     entityId={selectedItem?.id ? Number(selectedItem.id) : null}
                   />

@@ -10,6 +10,8 @@ import { contactsConfig } from "@/config/contactsConfig";
 import { useContacts } from "@/hooks/useContacts";
 import { useEffect, useRef, useState } from "react";
 import { NettingEntry } from "../../../../components/FormComponents/NettingTab";
+import { RecordDocumentsTab } from "../../../../components/FormComponents/RecordDocumentsTab";
+import { useOpenRecordFromQuery } from "@/hooks/useOpenRecordFromQuery";
 import { useAtom } from "jotai";
 import { userProfileAtom } from "@/atoms/userProfileAtom";
 import { pageHeaderAtom } from "@/atoms/NavigationAtom";
@@ -116,6 +118,8 @@ const Contacts = () => {
     _handleEdit(item);
   };
 
+  useOpenRecordFromQuery(filteredData, loading, handleEdit);
+
   const onSave = (formData: any) => {
     const anyInvalid = addressesRef.current.some(
       (a) => !a.address || !a.city || !a.state
@@ -185,6 +189,12 @@ const Contacts = () => {
                   <MultiPhoneField
                     value={phones}
                     onChange={setPhones}
+                  />
+                ),
+                attachments: (
+                  <RecordDocumentsTab
+                    entityType="party"
+                    entityId={selectedItem?.id ? parseInt(selectedItem.id, 10) : null}
                   />
                 ),
               }}
